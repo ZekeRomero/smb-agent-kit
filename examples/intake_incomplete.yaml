@@ -1,0 +1,30 @@
+# A first-pass intake with gaps, to show what the readiness review catches.
+
+business:
+  name: Example Family Dental
+  phone: "(720) 555-0117"
+  address: 400 Sample Ave, Boulder, CO
+  timezone: Mountain time
+  industry: Dental office
+
+hours:
+  mon-thu: 8am-5pm
+  fri: 8am-1pm
+
+appointments:
+  offered: true
+
+services:
+  - name: Cleaning
+  - name: Exam and X-rays
+  - name: Whitening
+
+common_questions:
+  - question: Are you taking new patients?
+    answer: Yes, new patients are welcome.
+
+hand_off:
+  when:
+    - A dental emergency, such as severe pain or a knocked-out tooth
+
+voice: Calm and reassuring.

@@ -1,0 +1,61 @@
+# Owner intake for an AI receptionist. Fill it in the way you would say it
+# out loud; `agent-kit check` tells you what is still missing.
+
+business:
+  name: Front Range Auto Repair
+  phone: "(303) 555-0142"
+  address: 1200 Example St, Denver, CO
+  timezone: America/Denver
+  industry: Auto repair
+
+hours:                 # "8am-5pm", "8:30am - 5pm", "08:00-17:00" or "closed"
+  mon-thu: 8am-5pm
+  fri: 8am - 4pm
+  sat: closed
+  sun: closed
+
+appointments:
+  offered: true
+  length_minutes: 60
+
+services:              # a bare number is read as dollars; leave price out if it varies
+  - name: Oil change
+    price: 69
+  - name: Brake inspection
+    price: Free
+  - name: Diagnostic
+    price: "$120, applied to the repair"
+
+common_questions:
+  - question: Is there a shuttle?
+    answer: Yes, free within 5 miles of the shop.
+  - question: Do you work on diesel trucks?
+    answer: Yes, light-duty diesel only.
+  - question: Do you have a waiting room?
+    answer: Yes, with free coffee and Wi-Fi.
+
+never_do:
+  - Quote a price for a repair that has not been diagnosed
+  - Promise that a car will be ready by a specific time
+
+hand_off:
+  when:
+    - The caller is upset or asks for a manager
+    - Anything about a bill, refund or warranty dispute
+    - A safety emergency, such as brakes failing right now
+    - A tow truck driver is calling about a drop-off
+  to: Maria
+  phone: "(303) 555-0177"
+  after_hours: Take a message and tell the caller Maria will call back by 9am.
+
+voice: Friendly and brief. Sound like a person who works at the shop.
+
+goals:
+  - metric: Missed calls
+    today: about 30%
+    target: under 5%
+  - metric: Time staff spend answering routine questions
+    today: about 2 hours a day
+    target: under 30 minutes a day
+
+calls_per_day: 40
