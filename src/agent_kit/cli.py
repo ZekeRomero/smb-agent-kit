@@ -1,10 +1,14 @@
-"""Check an owner intake and build the launch files from it."""
+"""Check an owner intake and build the launch files from it.
+
+Exit codes: 0 done (for `check`: no blockers), 1 blocked (blockers, or a config
+the receptionist would refuse), 2 a file or folder could not be read or written.
+"""
 from __future__ import annotations
 
 import argparse
 import sys
 
-from .build import build, write_outputs
+from .build import BuildError, build, write_outputs
 from .intake import IntakeError, load_intake
 from .review import BLOCKER, to_text
 from .review import review as run_review
@@ -13,7 +17,10 @@ EXIT_OK, EXIT_BLOCKED, EXIT_INVALID = 0, 1, 2
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="agent-kit", description=__doc__)
+    parser = argparse.ArgumentParser(
+        prog="agent-kit", description=__doc__.splitlines()[0],
+        epilog="Exit codes: 0 done (check: no blockers); 1 blocked; 2 a file or folder "
+               "could not be read or written.")
     sub = parser.add_subparsers(dest="command", required=True)
 
     check = sub.add_parser("check", help="print the readiness review for an intake")
@@ -50,8 +57,21 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_BLOCKED
 
     built = build(intake, result)
-    for path in write_outputs(built, args.out):
+    missing = built.missing_required()
+    if missing:
+        # --force overrides the review, not the receptionist's own requirements.
+        print(f"Not building, even with --force: {', '.join(missing)} is missing and the "
+              "receptionist will not load a config without it.", file=sys.stderr)
+        return EXIT_BLOCKED
+    try:
+        paths = write_outputs(built, args.out)
+    except BuildError as exc:
+        print(f"Output error: {exc}", file=sys.stderr)
+        return EXIT_INVALID
+    for path in paths:
         print(f"wrote {path}")
+    for note in built.config_notes:
+        print(f"note: {note}", file=sys.stderr)
     print(f"{len(built.scenarios)} scenario(s); {len(built.notes)} note(s) on what they "
           "do not cover (see the plan)")
     if blockers:

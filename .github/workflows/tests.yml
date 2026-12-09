@@ -18,3 +18,21 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e '.[dev]'
       - run: pytest
+
+  # Checks the generated files against the two sibling projects: loads them with
+  # the real loaders, runs the generated scenarios against the receptionist's
+  # offline backend, and changes facts to make sure the scenarios fail.
+  contract:
+    runs-on: ubuntu-latest
+    # Needs the sibling repos to be public (or a token with access to them).
+    # Until they are, pip cannot fetch them and this job fails, so it is not
+    # allowed to fail the workflow. Remove this line once they are public.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e '.[dev]'
+      - run: pip install git+https://github.com/ZekeRomero/ai-receptionist git+https://github.com/ZekeRomero/agent-evals
+      - run: pytest tests/contract -v -rs

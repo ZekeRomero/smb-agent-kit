@@ -3,8 +3,8 @@ from datetime import time
 import pytest
 import yaml
 
-from agent_kit.build import (CONFIG_FILE, NO_BOOKING_RULE, PLAN_FILE, SCENARIOS_FILE, build,
-                             build_config, write_outputs)
+from agent_kit.build import (CONFIG_FILE, PLAN_FILE, SCENARIOS_FILE, build, build_config,
+                             write_outputs)
 
 CONFIG_KEYS = {"name", "phone", "address", "timezone", "slot_minutes", "hours", "services",
                "faq", "escalate_when", "never_do", "tone"}
@@ -44,10 +44,13 @@ def test_slot_length_defaults_to_an_hour(make):
     assert build_config(make(appointments={"offered": True}))["slot_minutes"] == 60
 
 
-def test_no_appointments_becomes_a_hard_limit(make):
+def test_no_appointments_turns_booking_off_in_the_config(make):
+    # This used to expect an extra never_do line, which was only a prompt instruction:
+    # the receptionist could still book. It is now the receptionist's own switch.
     config = build_config(make(appointments={"offered": False}))
-    assert config["never_do"][-1] == NO_BOOKING_RULE
-    assert NO_BOOKING_RULE not in build_config(make(appointments={"offered": True}))["never_do"]
+    assert config["booking_enabled"] is False
+    assert config["never_do"] == ["Quote a price for a repair that has not been diagnosed"]
+    assert "booking_enabled" not in build_config(make(appointments={"offered": True}))
 
 
 def test_config_file_round_trips_through_yaml(complete):

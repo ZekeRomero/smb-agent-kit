@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "smb-agent-kit"
 version = "0.1.0"
-description = "Turns a small-business owner's intake questionnaire into a launch-ready AI receptionist: config, readiness review, deployment plan and test scenarios."
+description = "Turns a small-business owner's intake questionnaire into the files for trialling an AI receptionist: config, readiness review, deployment plan and starter test scenarios."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

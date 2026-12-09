@@ -53,9 +53,9 @@ def test_build_writes_three_files(tmp_path, capsys):
     assert sorted(p.name for p in out.iterdir()) == \
         ["DEPLOYMENT_PLAN.md", "business.yaml", "scenarios.yaml"]
     assert yaml.safe_load((out / "business.yaml").read_text())["phone"] == "(303) 555-0142"
-    assert len(yaml.safe_load((out / "scenarios.yaml").read_text())) == 12
+    assert len(yaml.safe_load((out / "scenarios.yaml").read_text())) == 21
     printed = capsys.readouterr().out
-    assert printed.count("wrote ") == 3 and "12 scenario(s)" in printed
+    assert printed.count("wrote ") == 3 and "21 scenario(s)" in printed
 
 
 def test_build_refuses_when_there_are_blockers(tmp_path, capsys):

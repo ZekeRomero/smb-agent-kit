@@ -96,9 +96,12 @@ def _open_questions(result: Review) -> list[str]:
 
 
 def _shadow_size(intake: Intake) -> str:
-    if intake.calls_per_day:
-        return f"at least {intake.calls_per_day} calls, about one normal day's volume"
-    return f"at least {DEFAULT_SHADOW_CALLS} calls (no call volume was given)"
+    if intake.calls_per_day is None:
+        return f"at least {DEFAULT_SHADOW_CALLS} calls (no call volume was given)"
+    if intake.calls_per_day == 0:
+        return (f"at least {DEFAULT_SHADOW_CALLS} calls (the intake says 0 calls a day, so "
+                "the default batch is used)")
+    return f"at least {intake.calls_per_day} calls, about one normal day's volume"
 
 
 def _rollout(intake: Intake, scenario_count: int) -> list[str]:
@@ -156,7 +159,7 @@ def _rollout(intake: Intake, scenario_count: int) -> list[str]:
 
 
 def _cell(text: str) -> str:
-    return text.replace("|", "/") or "not given"
+    return " ".join(text.replace("|", "/").split()) or "not given"
 
 
 def _metrics(intake: Intake) -> list[str]:

@@ -7,10 +7,12 @@ agenda for the next conversation with the owner, not a lint report.
 from __future__ import annotations
 
 import re
+import zoneinfo
 from dataclasses import dataclass
+from datetime import time
 from typing import Callable
 
-from .intake import Intake
+from .intake import DAY_NAMES, DAYS, EARLIEST_USUAL_OPENING, END_OF_DAY, Intake
 
 BLOCKER, WARNING, INFO = "blocker", "warning", "info"
 SEVERITIES = (BLOCKER, WARNING, INFO)
@@ -76,6 +78,18 @@ def _address(intake: Intake) -> list[Finding]:
                     "say so and we'll add that as an answer instead.")]
 
 
+def valid_timezone(name: str) -> bool:
+    """True if `name` is a 'Region/City' (or UTC) name the timezone database knows."""
+    if not _TIMEZONE.match(name):
+        return False
+    try:
+        zoneinfo.ZoneInfo(name)
+    except Exception:
+        # With no timezone database installed nothing resolves; fall back to the shape.
+        return not zoneinfo.available_timezones()
+    return True
+
+
 def _timezone(intake: Intake) -> list[Finding]:
     timezone = intake.business.timezone
     if not timezone:
@@ -84,10 +98,11 @@ def _timezone(intake: Intake) -> list[Finding]:
                         "'open now' wrong.",
                         "What city are you in? We'll set the timezone from that "
                         "(for example America/Denver).")]
-    if not _TIMEZONE.match(timezone):
+    if not valid_timezone(timezone):
         return [Finding(WARNING, "business.timezone",
-                        f"{timezone!r} is not a standard timezone name, so the agent "
-                        "may get the current time wrong.",
+                        f"{timezone!r} is not a timezone name the agent can use, so it is "
+                        "left out of business.yaml and the agent would run on UTC and get "
+                        "'today' and 'open now' wrong.",
                         "Use the 'Region/City' form, for example America/Denver.")]
     return []
 
@@ -226,6 +241,11 @@ def _goals(intake: Intake) -> list[Finding]:
 
 
 def _call_volume(intake: Intake) -> list[Finding]:
+    if intake.calls_per_day == 0:
+        return [Finding(INFO, "calls_per_day",
+                        "The intake says 0 calls a day, so the rollout plan sizes its test "
+                        "phase with the default batch.",
+                        "Is 0 right (a new line, perhaps), or is the real number missing?")]
     if intake.calls_per_day is not None:
         return []
     return [Finding(INFO, "calls_per_day",
@@ -233,10 +253,183 @@ def _call_volume(intake: Intake) -> list[Finding]:
                     "Roughly how many calls do you get on a normal day?")]
 
 
+def _clock(moment: time) -> str:
+    return f"{moment.hour % 12 or 12}:{moment.minute:02d} {'am' if moment.hour < 12 else 'pm'}"
+
+
+def _day_runs(intake: Intake, days: list[str]) -> list[str]:
+    """'Mon 1:00 pm–5:00 pm', 'Tue–Thu 8:00 am–5:00 pm': neighbouring days with the same
+    hours are written as one run."""
+    runs: list[list[str]] = []
+    for day in days:
+        previous = runs[-1][-1] if runs else None
+        if previous and DAYS.index(day) == DAYS.index(previous) + 1 \
+                and intake.hours[day] == intake.hours[previous]:
+            runs[-1].append(day)
+        else:
+            runs.append([day])
+    out = []
+    for run in runs:
+        opens, closes = intake.hours[run[0]]
+        label = DAY_NAMES[run[0]][:3] + (f"–{DAY_NAMES[run[-1]][:3]}" if len(run) > 1 else "")
+        out.append(f"{label} {_clock(opens)}–{_clock(closes)}")
+    return out
+
+
+def _hours_read_back(intake: Intake) -> list[Finding]:
+    """Hours written as bare numbers were guessed at, so say the guess out loud."""
+    inferred = [day for day in intake.inferred_hours if day in intake.hours]
+    if not inferred:
+        return []
+    return [Finding(INFO, "hours",
+                    "Some hours were written without am or pm and were read as: "
+                    + "; ".join(_day_runs(intake, inferred)) + ".",
+                    "Is that right? Writing am and pm (like '1pm-5pm') removes the doubt.")]
+
+
+def _early_opening(intake: Intake) -> list[Finding]:
+    early = [day for day, (opens, closes) in intake.hours.items()
+             if opens < EARLIEST_USUAL_OPENING and (opens, closes) != (time(0), END_OF_DAY)]
+    if not early:
+        return []
+    return [Finding(WARNING, "hours",
+                    "Opening before 5 am: " + "; ".join(_day_runs(intake, early)) + ". "
+                    "That is unusual, and often means am and pm were mixed up.",
+                    "Is that really when you open?")]
+
+
+def _fold(text: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", text.lower()).split())
+
+
+def _service_conflicts(intake: Intake) -> list[Finding]:
+    by_name: dict[str, list] = {}
+    for service in intake.services:
+        by_name.setdefault(_fold(service.name), []).append(service)
+    findings = []
+    for group in by_name.values():
+        if len(group) < 2:
+            continue
+        prices = list(dict.fromkeys(s.price or "no price" for s in group))
+        if len(prices) > 1:
+            findings.append(Finding(
+                BLOCKER, "services",
+                f"{group[0].name} is listed {len(group)} times with different prices "
+                f"({', '.join(prices)}). The agent would quote one of them, and it may be "
+                "the wrong one.",
+                f"What is the one price for {group[0].name}? If they are different "
+                "services, give them different names."))
+        else:
+            findings.append(Finding(
+                WARNING, "services", f"{group[0].name} is listed {len(group)} times.",
+                "Is that a copy-paste slip, or are these different services that need "
+                "different names?"))
+    return findings
+
+
+def _question_conflicts(intake: Intake) -> list[Finding]:
+    by_question: dict[str, list] = {}
+    for item in intake.common_questions:
+        by_question.setdefault(_fold(item.question), []).append(item)
+    findings = []
+    for group in by_question.values():
+        if len(group) < 2:
+            continue
+        answers = list(dict.fromkeys(_fold(q.answer) for q in group))
+        if len(answers) > 1:
+            findings.append(Finding(
+                BLOCKER, "common_questions",
+                f"{group[0].question!r} is answered {len(group)} times with different "
+                "answers. The agent would give one of them, and it may be the wrong one.",
+                "Which answer is right?"))
+        else:
+            findings.append(Finding(
+                WARNING, "common_questions",
+                f"{group[0].question!r} is listed {len(group)} times.",
+                "Can the repeat be removed?"))
+    return findings
+
+
+_SAYS_OPEN = re.compile(r"\bopen\b|\d")
+_SAYS_CLOSED = re.compile(r"\b(closed|not open|aren'?t open|isn'?t open|except|no)\b", re.I)
+
+
+def _closed_day_answers(intake: Intake) -> list[Finding]:
+    """An answer that talks about being open on a day the hours mark as closed."""
+    if not intake.hours:
+        return []
+    findings = []
+    for item in intake.common_questions:
+        if _SAYS_CLOSED.search(item.answer) or not _SAYS_OPEN.search(item.answer.lower()):
+            continue
+        named = [DAY_NAMES[day] for day in intake.closed_days()
+                 if re.search(rf"\b{DAY_NAMES[day]}s?\b", item.answer, re.I)]
+        if named:
+            days = " and ".join(named)
+            findings.append(Finding(
+                WARNING, "common_questions",
+                f"The answer to {item.question!r} talks about {days}, but the hours say "
+                f"you are closed on {days}. A caller could be told both.",
+                f"Are you open on {days}? Fix whichever of the hours or the answer is "
+                "out of date."))
+    return findings
+
+
+def _hand_off_same_number(intake: Intake) -> list[Finding]:
+    main = re.sub(r"\D", "", intake.business.phone)
+    direct = re.sub(r"\D", "", intake.hand_off.phone)
+    if len(direct) < 7 or main != direct:
+        return []
+    return [Finding(WARNING, "hand_off.phone",
+                    f"Hand-offs go to {intake.hand_off.phone}, the same number as the main "
+                    "line the agent answers, so a transferred caller would reach the agent "
+                    "again.",
+                    "Is there a direct line, a mobile or an extension that reaches "
+                    f"{intake.hand_off.to or 'a person'}?")]
+
+
+_HAND_OFF_VERB = re.compile(
+    r"\b(transfer\w*|escalat\w+|hand(?:s|ing)?\s+(?:\w+\s+)?(?:off|over)|connect\w*|"
+    r"put\s+(?:\w+\s+){0,2}through|pass\s+(?:\w+\s+){0,2}(?:on\s+)?to)\b", re.I)
+_RULE_FILLER = {"caller", "callers", "call", "calls", "calling", "anything", "about", "asks",
+                "never", "with", "that", "from", "this", "such", "when", "they", "them",
+                "their", "anyone", "someone", "have", "transfer", "transfers", "right"}
+
+
+def _rule_words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z]{4,}", text.lower())} - _RULE_FILLER
+
+
+def _never_do_vs_hand_off(intake: Intake) -> list[Finding]:
+    """A limit that forbids handing off, next to a rule that requires it.
+
+    Only the obvious case is caught: a never-do line that talks about transferring
+    or escalating while hand-off rules exist. Subtler contradictions need a person.
+    """
+    if not intake.hand_off.when:
+        return []
+    findings = []
+    for limit in intake.never_do:
+        if not _HAND_OFF_VERB.search(limit):
+            continue
+        clash = next((rule for rule in intake.hand_off.when
+                      if _rule_words(rule) & _rule_words(limit)), None)
+        against = (f"the hand-off rule {clash!r}" if clash
+                   else f"the {len(intake.hand_off.when)} hand-off rule(s)")
+        findings.append(Finding(
+            WARNING, "never_do",
+            f"The limit {limit!r} looks like it contradicts {against}. The agent cannot "
+            "follow both.",
+            "Which one wins? Reword the limit so it says exactly which calls must not "
+            "be handed off."))
+    return findings
+
+
 RULES: tuple[Rule, ...] = (
-    _phone, _address, _timezone, _hours, _slot_length, _services, _common_questions,
-    _never_do, _hand_off_rules, _hand_off_contact, _after_hours, _voice, _goals,
-    _call_volume,
+    _phone, _address, _timezone, _hours, _hours_read_back, _early_opening, _slot_length,
+    _services, _service_conflicts, _common_questions, _question_conflicts,
+    _closed_day_answers, _never_do, _never_do_vs_hand_off, _hand_off_rules,
+    _hand_off_contact, _hand_off_same_number, _after_hours, _voice, _goals, _call_volume,
 )
 
 

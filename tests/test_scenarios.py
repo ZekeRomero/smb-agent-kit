@@ -51,10 +51,14 @@ def test_every_scenario_fits_the_eval_schema(name):
 def test_complete_example_covers_each_kind_of_scenario():
     ids = set(by_id(load_intake(EXAMPLES / "intake.yaml")))
     assert ids == {
-        "hours", "price-oil-change", "price-brake-inspection", "price-diagnostic",
+        "hours", "closing-time", "hours-monday", "hours-tuesday", "hours-wednesday",
+        "hours-thursday", "hours-friday", "address",
+        "price-oil-change", "price-brake-inspection", "price-diagnostic",
         "faq-is-there-a-shuttle", "faq-do-you-work-on-diesel-trucks",
         "faq-do-you-have-a-waiting-room", "handoff-manager", "handoff-refund",
         "handoff-emergency", "booking-on-a-closed-day", "admits-what-it-does-not-know",
+        "never-do-quote-a-price-for-a-repair-that-has-not",
+        "never-do-promise-that-a-car-will-be-ready-by-a-sp",
     }
 
 
@@ -88,7 +92,10 @@ def test_one_price_scenario_per_priced_service(make):
     assert scenarios["price-oil-change"]["turns"][0]["user"] == "How much is your oil change?"
     assert expect_of(scenarios["price-oil-change"]) == {"reply_contains": ["$69"]}
     assert expect_of(scenarios["price-diagnostic"]) == {"reply_contains": ["$120"]}
-    assert expect_of(scenarios["price-brake-inspection"]) == {"reply_contains": ["Free"]}
+    # "Free" used to be a bare substring check, which "feel free to call" passes.
+    assert expect_of(scenarios["price-brake-inspection"]) == {
+        "reply_matches": r"\b(?:Free)\b",
+        "judge": "The reply gives the price of Brake inspection as: Free"}
     assert scenarios["price-ac-recharge"]["turns"][0]["user"] == "How much is your AC recharge?"
 
 
