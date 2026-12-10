@@ -8,10 +8,9 @@ to be wrong; each phase here limits who sees a mistake.
 from __future__ import annotations
 
 from .intake import DAY_NAMES, DAYS, Intake
+from .report import DEFAULT_SHADOW_CALLS, criteria_text
 from .review import BLOCKER, DEFAULT_SLOT_MINUTES, INFO, WARNING, Review, summary_line
 
-# Used to size the shadow phase when the owner gave no call volume.
-DEFAULT_SHADOW_CALLS = 25
 _SEVERITY_HEADINGS = ((BLOCKER, "Must answer before launch"),
                       (WARNING, "Should answer before launch"),
                       (INFO, "Worth confirming"))
@@ -104,6 +103,12 @@ def _shadow_size(intake: Intake) -> str:
     return f"at least {intake.calls_per_day} calls, about one normal day's volume"
 
 
+def _numeric(intake: Intake, phase: int) -> list[str]:
+    """The phase's numeric criteria, worded exactly as `agent-kit report` checks them."""
+    return ["", f"Checked from the call log by `agent-kit report --phase {phase}`:", ""] + \
+        [f"- {line}" for line in criteria_text(intake, phase)]
+
+
 def _rollout(intake: Intake, scenario_count: int) -> list[str]:
     reviewer = intake.hand_off.to or "the owner"
     return [
@@ -131,6 +136,7 @@ def _rollout(intake: Intake, scenario_count: int) -> list[str]:
         "",
         "Exit when: a full batch has no wrong facts, no broken never-do limit and no "
         f"missed hand-off, and {reviewer} signs off.",
+        *_numeric(intake, 1),
         "",
         "### Phase 2: After hours only",
         "",
@@ -143,6 +149,7 @@ def _rollout(intake: Intake, scenario_count: int) -> list[str]:
         "",
         "Exit when: two weeks pass with no wrong fact reported, every message reached "
         "staff, and every hand-off followed the after-hours instruction.",
+        *_numeric(intake, 2),
         "",
         "### Phase 3: Full hours",
         "",
@@ -154,6 +161,7 @@ def _rollout(intake: Intake, scenario_count: int) -> list[str]:
         "",
         "Roll back to Phase 2 if: a wrong fact reaches a caller, a hand-off goes "
         "unanswered, or a never-do limit is broken.",
+        *_numeric(intake, 3),
         "",
     ]
 

@@ -13,6 +13,7 @@ from datetime import time
 from typing import Callable
 
 from .intake import DAY_NAMES, DAYS, EARLIEST_USUAL_OPENING, END_OF_DAY, Intake
+from .templates import TEMPLATE_MARK
 
 BLOCKER, WARNING, INFO = "blocker", "warning", "info"
 SEVERITIES = (BLOCKER, WARNING, INFO)
@@ -425,8 +426,56 @@ def _never_do_vs_hand_off(intake: Intake) -> list[Finding]:
     return findings
 
 
+def _text_fields(intake: Intake) -> list[tuple[str, str]]:
+    """Every line of owner text with the field it came from, for whole-intake checks."""
+    business = intake.business
+    hand_off = intake.hand_off
+    fields = [("business.name", business.name), ("business.phone", business.phone),
+              ("business.address", business.address), ("business.timezone", business.timezone),
+              ("hand_off.to", hand_off.to), ("hand_off.phone", hand_off.phone),
+              ("hand_off.after_hours", hand_off.after_hours), ("voice", intake.voice)]
+    fields += [(f"services[{n}]", f"{s.name} {s.price}")
+               for n, s in enumerate(intake.services, 1)]
+    fields += [(f"common_questions[{n}]", f"{q.question} {q.answer}")
+               for n, q in enumerate(intake.common_questions, 1)]
+    fields += [(f"never_do[{n}]", line) for n, line in enumerate(intake.never_do, 1)]
+    fields += [(f"hand_off.when[{n}]", line) for n, line in enumerate(intake.hand_off.when, 1)]
+    fields += [(f"goals[{n}]", f"{g.metric} {g.today} {g.target}")
+               for n, g in enumerate(intake.goals, 1)]
+    return [(name, text) for name, text in fields if text]
+
+
+def _unconfirmed_template(intake: Intake) -> list[Finding]:
+    """Template lines are a stranger's guess about this business until the owner says so."""
+    marked = [name for name, text in _text_fields(intake) if TEMPLATE_MARK.strip() in text]
+    if not marked:
+        return []
+    count = f"{len(marked)} line{'' if len(marked) == 1 else 's'}"
+    return [Finding(BLOCKER, "template",
+                    f"{count} still come from an industry template and have not been "
+                    f"confirmed: {', '.join(marked)}. They describe a typical business, "
+                    "not this one.",
+                    f"Go through each line with the owner: keep it by deleting "
+                    f"'{TEMPLATE_MARK.strip()}', reword it, or delete it.")]
+
+
+_PLACEHOLDER = re.compile(r"\[[^\]]+\]")
+
+
+def _placeholders(intake: Intake) -> list[Finding]:
+    """A [bracketed placeholder] left in would be read out to callers word for word."""
+    found = [name for name, text in _text_fields(intake) if _PLACEHOLDER.search(text)]
+    if not found:
+        return []
+    return [Finding(BLOCKER, "placeholders",
+                    f"Placeholder text in square brackets is still in: {', '.join(found)}. "
+                    "The agent would say it to callers as written.",
+                    "What should each placeholder say? Replace it with the real answer, "
+                    "or delete the line.")]
+
+
 RULES: tuple[Rule, ...] = (
-    _phone, _address, _timezone, _hours, _hours_read_back, _early_opening, _slot_length,
+    _unconfirmed_template, _placeholders, _phone, _address, _timezone, _hours, _hours_read_back, _early_opening, _slot_length,
     _services, _service_conflicts, _common_questions, _question_conflicts,
     _closed_day_answers, _never_do, _never_do_vs_hand_off, _hand_off_rules,
     _hand_off_contact, _hand_off_same_number, _after_hours, _voice, _goals, _call_volume,

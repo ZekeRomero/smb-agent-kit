@@ -10,7 +10,13 @@ starting set of files for a trial:
   ask the owner,
 - an **agent config** (`business.yaml`) in the receptionist's schema,
 - **starter test scenarios** derived from the owner's own facts (`scenarios.yaml`),
-- a **deployment plan** with a phased rollout and exit criteria (`DEPLOYMENT_PLAN.md`).
+- a **deployment plan** with a phased rollout and exit criteria (`DEPLOYMENT_PLAN.md`),
+- after launch, a **call report** from the receptionist's call log, checked
+  against the owner's goals and the current phase's exit criteria.
+
+An owner who would rather correct a draft than fill in a blank form can start
+from an **industry template** (auto repair, dental, law, accounting, home
+services).
 
 The code is small. The point of the project is the step it automates: turning a
 loose conversation with an owner into an agent that is configured, has tests,
@@ -113,6 +119,52 @@ If the file can't be understood, the error names the field and the fix:
 $ agent-kit check intake.yaml
 Intake error: hours.mon: can't read 'whenever' as opening hours; write it like '8am-5pm', '8:30am - 5pm', '08:00-17:00' or 'closed'
 ```
+
+## `agent-kit init`: start from an industry template
+
+```
+$ agent-kit init --list
+Templates: accounting, auto-repair, dental, home-services, law
+$ agent-kit init --template law -o intake.yaml
+wrote intake.yaml
+Every line marked TEMPLATE and every [placeholder] must be confirmed; run 'agent-kit check intake.yaml' to see what is left.
+```
+
+A template is a partial intake with the services, common questions, hard
+limits and hand-off rules typical of that kind of business. The limits are
+deliberately conservative: the law template forbids legal advice and hands off
+anything about an active case or a deadline; the dental one forbids clinical
+advice and hands off emergencies; accounting forbids tax advice and hands off
+IRS notices; home services hands off gas smells, sparking and flooding.
+
+None of it is about the owner's business yet, so it is marked that way:
+
+```yaml
+never_do:
+- 'TEMPLATE: Give legal advice or say what a caller should do about their situation'
+common_questions:
+- question: 'TEMPLATE: Is the first consultation free?'
+  answer: '[yes, or the consultation fee]'
+```
+
+The owner keeps a line by deleting `TEMPLATE: `, rewords it or deletes it, and
+replaces every `[placeholder]`. Until then the review blocks the build:
+
+```
+$ agent-kit check intake.yaml
+Readiness review: [Your business name]
+Score: 0/100 - NOT READY (4 blockers, 2 warnings, 1 info)
+
+BLOCKER  template
+  15 lines still come from an industry template and have not been confirmed: services[1], ...
+BLOCKER  placeholders
+  Placeholder text in square brackets is still in: business.name, business.phone, ...
+```
+
+The placeholder rule applies to any intake, not only templates: text in square
+brackets would be read to callers word for word. `init` will not overwrite an
+existing file without `--force`. Hours are left out of every template on
+purpose.
 
 ## `agent-kit check`: the readiness review
 
@@ -241,6 +293,84 @@ rollout in four phases:
 The shadow batch is sized from the owner's `calls_per_day`. The durations are
 starting points to agree with the owner.
 
+## `agent-kit report`: after launch
+
+The receptionist can write one JSON line per call (`receptionist.calllog.CallLog`).
+`report` reads that file with the intake and writes `CALL_REPORT.md` and
+`call_report.json`:
+
+```
+$ agent-kit report --intake examples/intake.yaml --calls tests/fixtures/calls.jsonl --phase 1 -o report
+wrote report/CALL_REPORT.md
+wrote report/call_report.json
+```
+
+Part of the Markdown, for the eight calls in `tests/fixtures/calls.jsonl`
+(real `CallLog` output from the receptionist's rule backend):
+
+```
+| Metric | Value |
+| --- | --- |
+| Calls | 8 over 3 day(s) |
+| Bookings | 1 (in 1 call(s)) |
+| Booking conversion | 100% (1 of 1) |
+| Messages taken | 1 |
+| Hand-off rate | 25% (2) |
+| Fail-safe hand-offs | 0 |
+| Containment rate | 62% (5) |
+| Calls with a tool error | 0 (0 errors) |
+| After-hours calls | 3 of 8 |
+
+| Metric | Today | Target | Measured | Status |
+| --- | --- | --- | --- | --- |
+| Missed calls | about 30% | under 5% | not measurable from call logs | measure another way |
+
+Phase 1 numeric criteria: **not met**.
+
+| Criterion | Status | Measured |
+| --- | --- | --- |
+| Calls run: at least 40 calls | not met | 8 calls |
+| Tool errors: 0 | met | 0 errors |
+| Fail-safe hand-offs: 0 | met | 0 fail-safe |
+| Transcript review: no wrong fact, no broken limit, no missed hand-off | needs a person | not in the call log |
+```
+
+The report also has hand-off reasons, calls by hour (with how many came in
+after hours) and the definitions below. Hand-off reasons are what the
+receptionist logged, which can be the caller's own words.
+
+### Metric definitions
+
+| Metric | Definition |
+| --- | --- |
+| Calls | Lines in the call log: calls the agent answered. Calls that never reached it are not there. |
+| Hand-off rate | Calls with `handed_off: true` ÷ calls. |
+| Fail-safe hand-offs | Hand-offs with `handoff_kind: fail_safe`: the agent could not finish a turn. |
+| Containment rate | Calls with no hand-off **and** no message taken ÷ calls: calls that needed nothing from staff afterwards. |
+| Booking conversion | Calls with at least one booking ÷ calls in which the agent called `check_availability` or `book_appointment`. |
+| Messages taken | Sum of `messages`. |
+| After-hours calls | Calls whose business-local `started` time is outside that weekday's hours in the intake (closed days count). |
+| Calls with a tool error | Calls with at least one tool call that returned an error; skipped tool calls are not errors. |
+
+**Goals.** Each owner goal is matched to a metric by its wording (hand-off,
+containment, booking, message, after hours). A target written as a percentage
+("under 30%", "at least 80%") is compared with the measured rate; anything else
+says "compare by hand". Missed calls, staff time, revenue and reviews cannot be
+measured from a log of calls the agent answered, and the report says so rather
+than guessing.
+
+**Phase criteria.** The same numbers appear in the deployment plan under each
+phase, so the plan and the report cannot disagree:
+
+| Phase | Numeric criteria checked by `report --phase N` |
+| --- | --- |
+| 1. Shadow | at least `calls_per_day` calls (25 if not given); 0 tool errors; 0 fail-safe hand-offs |
+| 2. After hours | at least 14 days with calls; 0 calls during opening hours; fail-safe and tool-error calls each at most 2% |
+| 3. Full hours | rollback to phase 2 if fail-safe or tool-error calls exceed 2% |
+
+Every phase also lists the check only a person can make (reading transcripts,
+confirming messages reached staff) as "needs a person".
+
 ## Checked against the real projects
 
 `tests/contract/test_siblings.py` is skipped unless `receptionist` and
@@ -252,6 +382,12 @@ starting points to agree with the owner.
 - runs the generated scenarios against the receptionist's offline rule backend;
 - changes facts in the config and asserts that exactly the scenarios covering
   each fact fail.
+
+`tests/contract/test_calllog.py` replays the eight calls behind
+`tests/fixtures/calls.jsonl` through the receptionist, writes them with the
+real `CallLog`, and checks that every field `report` reads is present and that
+the report's numbers match the checked-in fixture. If the log format changes,
+that test fails instead of the report quietly reading zeros.
 
 CI runs it in a separate `contract` job that installs the two siblings from
 GitHub. That job is marked `continue-on-error` until the sibling repos are
@@ -306,8 +442,10 @@ Read these numbers for what they are.
 
 ```bash
 pip install -e ".[dev]"
+agent-kit init --template dental -o my_intake.yaml
 agent-kit check examples/intake_incomplete.yaml
 agent-kit build examples/intake.yaml -o out
+agent-kit report --intake examples/intake.yaml --calls tests/fixtures/calls.jsonl --phase 1
 ```
 
 To run the generated scenarios (with ai-receptionist and agent-evals installed,
@@ -324,12 +462,15 @@ RECEPTIONIST_CONFIG=/path/to/out/business.yaml \
 pytest
 ```
 
-263 tests need only PyYAML and pytest. They cover hours parsing,
+313 tests need only PyYAML and pytest. They cover hours parsing,
 validation messages, every review rule, the shape of the generated config and
-scenarios, the plan's content, and the CLI exit codes;
+scenarios, the plan's content, the industry templates, the call report (over a
+fixture of real `CallLog` output) and the CLI exit codes;
 `tests/test_regressions.py` has one test or group per bug found in review. A
-further 27 contract tests run when the two sibling projects are
+further 29 contract tests in two files run when the sibling projects are
 installed and are reported as skipped otherwise.
+
+CI also runs a `secret-scan` job (gitleaks) over the full history.
 
 ## Layout
 
@@ -340,7 +481,9 @@ installed and are reported as skipped otherwise.
 | `scenarios.py` | Derives test scenarios from the intake and notes what it skipped |
 | `plan.py` | Renders the deployment plan |
 | `build.py` | Maps the intake to the receptionist config and writes the three files |
-| `cli.py` | `agent-kit check` and `agent-kit build` |
+| `templates.py` | The industry starter templates and the marks the review looks for |
+| `report.py` | Reads the call log; metrics, goals, phase exit criteria and the report |
+| `cli.py` | `agent-kit init`, `check`, `build` and `report` |
 
 ## Not built yet
 
@@ -370,8 +513,18 @@ installed and are reported as skipped otherwise.
   and a few obvious contradictions, not everything two sentences can disagree
   about.
 - **Bare-number prices are read as US dollars.**
-- **No interview mode.** The intake is a YAML file someone fills in; there is
-  no guided questionnaire or form.
-- **Nothing is measured after launch.** The plan lists the owner's goals, but
-  the kit does not collect call data or report against them. (The receptionist
-  can write a call log; nothing here reads it yet.)
+- **No interview mode.** The intake is a YAML file someone fills in (or a
+  template someone corrects); there is no guided terminal questionnaire yet.
+- **No HTML plan.** The deployment plan is Markdown only. Phase sizes beyond
+  the shadow batch are fixed (14 days after hours), and there is no owner
+  sign-off checklist separate from the phase checkboxes.
+- **Templates are one person's reading of each industry**, not reviewed by
+  anyone in it. They are starting points the owner must confirm line by line;
+  the review enforces that, not that they are right.
+- **The call report only sees calls the agent answered.** Missed calls, staff
+  time and whether an answer was true need the phone system or a person.
+  Goals are matched to metrics by wording, and only percentage targets are
+  compared automatically.
+- **No multi-turn or negative generated scenarios yet** (book then ask a
+  fact; a service the business does not offer).
+- **No design notes from outside research** (`docs/DESIGN.md` is not written).
