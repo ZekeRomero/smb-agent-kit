@@ -24,10 +24,6 @@ jobs:
   # offline backend, and changes facts to make sure the scenarios fail.
   contract:
     runs-on: ubuntu-latest
-    # Needs the sibling repos to be public (or a token with access to them).
-    # Until they are, pip cannot fetch them and this job fails, so it is not
-    # allowed to fail the workflow. Remove this line once they are public.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
