@@ -45,8 +45,6 @@ def test_slot_length_defaults_to_an_hour(make):
 
 
 def test_no_appointments_turns_booking_off_in_the_config(make):
-    # This used to expect an extra never_do line, which was only a prompt instruction:
-    # the receptionist could still book. It is now the receptionist's own switch.
     config = build_config(make(appointments={"offered": False}))
     assert config["booking_enabled"] is False
     assert config["never_do"] == ["Quote a price for a repair that has not been diagnosed"]
@@ -60,7 +58,7 @@ def test_config_file_round_trips_through_yaml(complete):
     assert "mon: ['08:00', '17:00']" in text
     loaded = yaml.safe_load(text)
     assert loaded == result.config
-    assert isinstance(loaded["hours"]["mon"][0], str)   # not YAML base-60 integers
+    assert isinstance(loaded["hours"]["mon"][0], str)
     assert isinstance(loaded["phone"], str)
     assert time.fromisoformat(loaded["hours"]["fri"][1]) == time(16)
 

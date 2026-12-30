@@ -32,10 +32,6 @@ _HEADER = """\
 
 """
 
-# Each template: industry label, services, (question, answer) pairs, never-do
-# limits and hand-off rules. Answers are placeholders: they are facts only the
-# owner knows. Limits and rules are conservative on purpose; it is easier for
-# an owner to loosen a rule than to discover a missing one on a real call.
 _TEMPLATES: dict[str, dict[str, Any]] = {
     "auto-repair": {
         "industry": "Auto repair",

@@ -28,7 +28,7 @@ from agent_kit.review import review  # noqa: E402
 
 from conftest import EXAMPLES  # noqa: E402
 
-NOW = datetime(2026, 12, 8, 9, 30)  # a fixed Tuesday morning, business-local
+NOW = datetime(2026, 12, 8, 9, 30)
 
 
 def agent_factory(config_path):
@@ -76,7 +76,7 @@ def complete_out(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def incomplete_out(tmp_path_factory):
-    out = tmp_path_factory.mktemp("incomplete")   # has blockers: this is the --force path
+    out = tmp_path_factory.mktemp("incomplete")
     write_outputs(build(load_intake(EXAMPLES / "intake_incomplete.yaml")), out)
     return out
 
@@ -89,8 +89,6 @@ def no_booking_out(tmp_path_factory):
     write_outputs(build(parse_intake(raw)), out)
     return out
 
-
-# -- the outputs load with the real loaders -----------------------------------------
 
 @pytest.mark.parametrize("fixture", ["complete_out", "incomplete_out", "no_booking_out"])
 def test_outputs_load_with_the_real_loaders(fixture, request):
@@ -115,7 +113,7 @@ def test_no_booking_intake_turns_booking_off_in_the_real_config(no_booking_out):
 def test_forced_build_of_the_incomplete_example_still_loads(incomplete_out):
     assert not review(load_intake(EXAMPLES / "intake_incomplete.yaml")).ready
     config = receptionist.load_config(incomplete_out / CONFIG_FILE)
-    assert config.timezone == "UTC"     # 'Mountain time' was left out, not passed through
+    assert config.timezone == "UTC"
 
 
 def test_generated_checks_and_tools_exist_in_the_siblings(complete_out, no_booking_out):
@@ -132,20 +130,14 @@ def test_generated_checks_and_tools_exist_in_the_siblings(complete_out, no_booki
                 assert named <= tools
 
 
-# -- the scenarios pass against the rule backend ----------------------------------------
-
 @pytest.mark.parametrize("fixture", ["complete_out", "incomplete_out", "no_booking_out"])
 def test_generated_scenarios_pass_against_the_rule_backend(fixture, request):
     out = request.getfixturevalue(fixture)
     statuses = run(out / CONFIG_FILE, out / SCENARIOS_FILE)
     assert failed(statuses) == set(), statuses
-    # Judge-only scenarios ran no check. Depending on the agent-evals version they are
-    # reported as 'skipped' or as a trivial 'pass'; either way they proved nothing here.
     checked = set(statuses) - judge_only(out / SCENARIOS_FILE)
     assert checked and all(statuses[sid] == "pass" for sid in checked)
 
-
-# -- and fail when the facts are wrong ----------------------------------------------------
 
 def _set(path, value):
     def change(config):
@@ -201,7 +193,7 @@ def test_a_changed_fact_fails_exactly_the_scenarios_that_cover_it(name, complete
     change(config)
     mutated = tmp_path / CONFIG_FILE
     mutated.write_text(yaml.safe_dump(config, sort_keys=False))
-    receptionist.load_config(mutated)                      # still a valid config
+    receptionist.load_config(mutated)
     assert failed(run(mutated, complete_out / SCENARIOS_FILE)) == expected
 
 
@@ -212,8 +204,6 @@ def test_turning_booking_back_on_fails_the_no_booking_scenario(no_booking_out, t
     mutated.write_text(yaml.safe_dump(config, sort_keys=False))
     assert failed(run(mutated, no_booking_out / SCENARIOS_FILE)) == {"booking-not-offered"}
 
-
-# -- known blind spots, written down as tests so they are not forgotten ---------------------
 
 def test_blind_spot_single_day_change_can_slip_past_the_general_hours_scenarios(complete_out,
                                                                                 tmp_path):

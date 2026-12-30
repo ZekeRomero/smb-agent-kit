@@ -59,7 +59,6 @@ def _init(args: argparse.Namespace) -> int:
         return EXIT_OK if args.list else EXIT_INVALID
     out = Path(args.out)
     if out.exists() and not args.force:
-        # The file may be an owner's half-finished intake; never lose it silently.
         print(f"{out} already exists; pass --force to overwrite it.", file=sys.stderr)
         return EXIT_INVALID
     try:
@@ -113,7 +112,6 @@ def main(argv: list[str] | None = None) -> int:
 
     blockers = result.of(BLOCKER)
     if blockers and not args.force:
-        # Building anyway would hand the owner a config that fails on day one.
         print(f"Not building: {len(blockers)} blocker(s). Run 'agent-kit check "
               f"{args.intake}' for details, or pass --force.", file=sys.stderr)
         for finding in blockers:
@@ -123,7 +121,6 @@ def main(argv: list[str] | None = None) -> int:
     built = build(intake, result)
     missing = built.missing_required()
     if missing:
-        # --force overrides the review, not the receptionist's own requirements.
         print(f"Not building, even with --force: {', '.join(missing)} is missing and the "
               "receptionist will not load a config without it.", file=sys.stderr)
         return EXIT_BLOCKED

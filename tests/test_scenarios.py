@@ -8,8 +8,6 @@ from agent_kit.scenarios import _key_terms, _spoken_times, build_scenarios
 
 from conftest import EXAMPLES
 
-# Mirrors agent-evals' scenario schema. Kept as a literal so this suite runs
-# without agent-evals installed; the cross-project check loads the real thing.
 EXPECT_KEYS = {
     "reply_contains", "reply_contains_any", "reply_not_contains", "reply_matches",
     "tools_called", "tools_not_called", "tool_args", "no_tool_errors", "handed_off",
@@ -92,7 +90,6 @@ def test_one_price_scenario_per_priced_service(make):
     assert scenarios["price-oil-change"]["turns"][0]["user"] == "How much is your oil change?"
     assert expect_of(scenarios["price-oil-change"]) == {"reply_contains": ["$69"]}
     assert expect_of(scenarios["price-diagnostic"]) == {"reply_contains": ["$120"]}
-    # "Free" used to be a bare substring check, which "feel free to call" passes.
     assert expect_of(scenarios["price-brake-inspection"]) == {
         "reply_matches": r"\b(?:Free)\b",
         "judge": "The reply gives the price of Brake inspection as: Free"}
@@ -105,7 +102,7 @@ def test_one_price_scenario_per_priced_service(make):
     ("What is the deposit?", "It's $50, refundable up to 24 hours before.",
      ("reply_contains", ["$50", "24 hours"])),
     ("Do you work on diesel trucks?", "Yes, light-duty diesel only.",
-     ("reply_contains_any", ["light-duty"])),            # 'diesel' was in the question
+     ("reply_contains_any", ["light-duty"])),
     ("Do you have a waiting room?", "Yes, with free coffee and Wi-Fi.",
      ("reply_contains_any", ["coffee", "Wi-Fi"])),
     ("Are you open?", "Yes.", ("reply_contains_any", [])),

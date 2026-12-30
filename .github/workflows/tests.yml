@@ -19,9 +19,6 @@ jobs:
       - run: pip install -e '.[dev]'
       - run: pytest
 
-  # Checks the generated files against the two sibling projects: loads them with
-  # the real loaders, runs the generated scenarios against the receptionist's
-  # offline backend, and changes facts to make sure the scenarios fail.
   contract:
     runs-on: ubuntu-latest
     steps:
@@ -33,7 +30,6 @@ jobs:
       - run: pip install git+https://github.com/ZekeRomero/ai-receptionist git+https://github.com/ZekeRomero/agent-evals
       - run: pytest tests/contract -v -rs
 
-  # Fails the run if a key, token or password is committed anywhere in history.
   secret-scan:
     runs-on: ubuntu-latest
     steps:

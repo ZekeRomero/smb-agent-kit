@@ -28,8 +28,6 @@ from .intake import DAYS, Goal, Intake
 
 DEFAULT_SHADOW_CALLS = 25
 AFTER_HOURS_PHASE_DAYS = 14
-# Above this share of calls, a failure is a pattern rather than bad luck, and on
-# real callers a pattern is a reason to step back a phase.
 MAX_FAILURE_RATE = 0.02
 BOOKING_TOOLS = {"check_availability", "book_appointment"}
 MET, NOT_MET, MANUAL = "met", "not met", "needs a person"
@@ -39,10 +37,6 @@ NOT_MEASURABLE = "not measurable from call logs"
 class ReportError(ValueError):
     """The call log cannot be read or the report cannot be made. The message says why."""
 
-
-# --------------------------------------------------------------------------
-# Reading the log
-# --------------------------------------------------------------------------
 
 def load_calls(path: str | Path) -> list[dict[str, Any]]:
     """Every call record in a CallLog file; a line that is not one is an error, not a skip.
@@ -84,10 +78,6 @@ def _started(record: dict[str, Any]) -> datetime | None:
     except ValueError:
         return None
 
-
-# --------------------------------------------------------------------------
-# Metrics
-# --------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class CallStats:
@@ -181,12 +171,6 @@ def _pct(value: float | None) -> str:
     return "n/a (no calls)" if value is None else f"{value:.0%}"
 
 
-# --------------------------------------------------------------------------
-# The owner's goals
-# --------------------------------------------------------------------------
-
-# Goal wording -> (metric key, how to show it). First match wins, so the
-# not-measurable ones come first: "missed calls" must not match "calls".
 _GOAL_METRICS: tuple[tuple[re.Pattern[str], str | None], ...] = (
     (re.compile(r"missed|unanswered|abandon|voicemail", re.I), None),
     (re.compile(r"\bstaff|\btime\b|revenue|sales|review|satisf|no.?show", re.I), None),
@@ -234,10 +218,6 @@ def goal_rows(intake: Intake, stats: CallStats) -> list[dict[str, str]]:
     """The owner's goals with the measured value filled in where the log can give one."""
     return [_goal_row(goal, stats) for goal in intake.goals]
 
-
-# --------------------------------------------------------------------------
-# Phase exit criteria (also printed in the deployment plan)
-# --------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class Check:
@@ -303,10 +283,6 @@ def phase_checks(intake: Intake, stats: CallStats, phase: int) -> list[Check]:
               zip(texts, statuses, details)]
     return checks + [Check(manual, MANUAL, "not in the call log")]
 
-
-# --------------------------------------------------------------------------
-# Output
-# --------------------------------------------------------------------------
 
 DEFINITIONS = (
     ("Calls", "lines in the call log: calls the agent answered. Calls that never reached "

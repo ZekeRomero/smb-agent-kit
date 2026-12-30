@@ -21,8 +21,6 @@ from .scenarios import Scenario, build_scenarios
 CONFIG_FILE = "business.yaml"
 SCENARIOS_FILE = "scenarios.yaml"
 PLAN_FILE = "DEPLOYMENT_PLAN.md"
-# Fields the receptionist refuses to start without. A config missing one of these is
-# never written, with or without --force: it would not load.
 REQUIRED_CONFIG_FIELDS = {"name": "business.name", "phone": "business.phone"}
 
 
@@ -37,7 +35,7 @@ class BuildResult:
     notes: tuple[str, ...]
     plan: str
     business_name: str
-    config_notes: tuple[str, ...] = ()   # what was left out of the config, and why
+    config_notes: tuple[str, ...] = ()
 
     def missing_required(self) -> list[str]:
         """Intake fields the receptionist cannot start without that are still empty."""
@@ -77,7 +75,6 @@ def build_config(intake: Intake) -> dict[str, Any]:
     }
     config = {key: value for key, value in config.items() if value not in ("", [], {})}
     if not intake.appointments_offered:
-        # Written only when off: the receptionist's default is to take bookings.
         config["booking_enabled"] = False
     return config
 
@@ -126,17 +123,13 @@ def write_outputs(result: BuildResult, out_dir: str | Path) -> list[Path]:
     return paths
 
 
-# --------------------------------------------------------------------------
-# YAML that reads like the hand-written examples in the sibling projects
-# --------------------------------------------------------------------------
-
 class _Inline(list):
     """A list written on one line, like `mon: ['08:00', '17:00']`."""
 
 
 class _Dumper(yaml.SafeDumper):
     def increase_indent(self, flow: bool = False, indentless: bool = False) -> None:
-        super().increase_indent(flow, False)  # indent list items under their key
+        super().increase_indent(flow, False)
 
 
 _Dumper.add_representer(
