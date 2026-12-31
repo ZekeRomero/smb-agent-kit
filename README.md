@@ -1,15 +1,19 @@
 # smb-agent-kit
 
-A deployment kit for putting an AI receptionist into a small business.
+[![tests](https://github.com/ZekeRomero/smb-agent-kit/actions/workflows/tests.yml/badge.svg)](https://github.com/ZekeRomero/smb-agent-kit/actions/workflows/tests.yml)
+![python](https://img.shields.io/badge/python-3.10%20%7C%203.12%20%7C%203.13-blue)
+[![license: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-It takes an intake questionnaire filled in the way an owner talks ("mon-thu:
-8am-5pm", "never quote a repair that hasn't been diagnosed") and produces a
-starting set of files for a trial:
+A command-line kit for whoever sets up an AI receptionist for a small
+business. It takes an intake questionnaire written the way an owner talks
+("mon-thu: 8am-5pm", "never quote a repair that hasn't been diagnosed") and
+produces the files for a trial:
 
 - a **readiness review** that says what is missing or contradictory and what to
   ask the owner,
-- an **agent config** (`business.yaml`) in the receptionist's schema,
-- **starter test scenarios** derived from the owner's own facts (`scenarios.yaml`),
+- an **agent config** (`business.yaml`) for [ai-receptionist](https://github.com/ZekeRomero/ai-receptionist),
+- **starter test scenarios** from the owner's own facts (`scenarios.yaml`) for
+  [agent-evals](https://github.com/ZekeRomero/agent-evals),
 - a **deployment plan** with a phased rollout and exit criteria (`DEPLOYMENT_PLAN.md`),
 - after launch, a **call report** from the receptionist's call log, checked
   against the owner's goals and the current phase's exit criteria.
@@ -17,6 +21,21 @@ starting set of files for a trial:
 An owner who would rather correct a draft than fill in a blank form can start
 from an **industry template** (auto repair, dental, law, accounting, home
 services).
+
+## Try it in a minute (no API key)
+
+```bash
+git clone https://github.com/ZekeRomero/smb-agent-kit
+cd smb-agent-kit
+python -m venv .venv && source .venv/bin/activate
+pip install -e .
+agent-kit check examples/intake_incomplete.yaml   # review of a half-finished intake
+agent-kit build examples/intake.yaml -o out       # writes out/business.yaml, scenarios.yaml, DEPLOYMENT_PLAN.md
+```
+
+`check` exits with status 1 when it finds blockers, which the incomplete
+example has on purpose. The only dependency is PyYAML. More commands are under
+[Run it](#run-it).
 
 The code is small. The point of the project is the step it automates: turning a
 loose conversation with an owner into an agent that is configured, has tests,
@@ -390,8 +409,7 @@ the report's numbers match the checked-in fixture. If the log format changes,
 that test fails instead of the report quietly reading zeros.
 
 CI runs it in a separate `contract` job that installs the two siblings from
-GitHub. That job is marked `continue-on-error` until the sibling repos are
-public.
+GitHub.
 
 The same run from the command line, for `examples/intake.yaml` on 2026-12-08:
 
@@ -442,10 +460,11 @@ Read these numbers for what they are.
 
 ```bash
 pip install -e ".[dev]"
+agent-kit init --list
 agent-kit init --template dental -o my_intake.yaml
 agent-kit check examples/intake_incomplete.yaml
 agent-kit build examples/intake.yaml -o out
-agent-kit report --intake examples/intake.yaml --calls tests/fixtures/calls.jsonl --phase 1
+agent-kit report --intake examples/intake.yaml --calls tests/fixtures/calls.jsonl --phase 1 -o report
 ```
 
 To run the generated scenarios (with ai-receptionist and agent-evals installed,
@@ -468,7 +487,12 @@ scenarios, the plan's content, the industry templates, the call report (over a
 fixture of real `CallLog` output) and the CLI exit codes;
 `tests/test_regressions.py` has one test or group per bug found in review. A
 further 29 contract tests in two files run when the sibling projects are
-installed and are reported as skipped otherwise.
+installed and are reported as skipped otherwise. To run all 342:
+
+```bash
+pip install git+https://github.com/ZekeRomero/ai-receptionist git+https://github.com/ZekeRomero/agent-evals
+pytest
+```
 
 CI also runs a `secret-scan` job (gitleaks) over the full history.
 
@@ -527,4 +551,3 @@ CI also runs a `secret-scan` job (gitleaks) over the full history.
   compared automatically.
 - **No multi-turn or negative generated scenarios yet** (book then ask a
   fact; a service the business does not offer).
-- **No design notes from outside research** (`docs/DESIGN.md` is not written).

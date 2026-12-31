@@ -21,7 +21,6 @@ DAY_NAMES = dict(zip(DAYS, ["Monday", "Tuesday", "Wednesday", "Thursday", "Frida
                             "Saturday", "Sunday"]))
 SECTIONS = ("business", "hours", "appointments", "services", "common_questions",
             "never_do", "hand_off", "voice", "goals", "calls_per_day")
-# The receptionist refuses slot lengths outside this range, so the intake does too.
 MIN_SLOT_MINUTES, MAX_SLOT_MINUTES = 5, 480
 
 Hours = dict[str, tuple[time, time]]
@@ -80,16 +79,11 @@ class Intake:
     voice: str = ""
     goals: tuple[Goal, ...] = ()
     calls_per_day: int | None = None
-    # Days whose hours were written without am/pm and read by the business-hours rule.
     inferred_hours: tuple[str, ...] = ()
 
     def closed_days(self) -> list[str]:
         return [day for day in DAYS if day not in self.hours]
 
-
-# --------------------------------------------------------------------------
-# Hours, as owners write them
-# --------------------------------------------------------------------------
 
 _CLOSED_WORDS = {"", "closed", "close", "off", "none", "n/a", "no"}
 _ALL_DAY_WORDS = {"24 hours", "24hrs", "24 hrs", "24/7", "all day", "open 24 hours"}
@@ -98,7 +92,7 @@ _SPLIT_SHIFT = re.compile(r",|;|/|&|\band\b|\bthen\b")
 _CLOCK = re.compile(r"^(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?$")
 _MILITARY = re.compile(r"^([01]\d|2[0-3])([0-5]\d)$")
 _HOURS_HELP = "write it like '8am-5pm', '8:30am - 5pm', '08:00-17:00' or 'closed'"
-END_OF_DAY = time(23, 59)   # how "midnight" is written as a closing time
+END_OF_DAY = time(23, 59)
 EARLIEST_USUAL_OPENING = time(5)
 
 
@@ -109,7 +103,7 @@ class _Clock:
     hour: int
     minute: int
     meridiem: str | None
-    exact: bool = False   # written in 24-hour form ('17:00', '08:00'): take it as it is
+    exact: bool = False
 
     @property
     def bare(self) -> bool:
@@ -124,10 +118,10 @@ class _Clock:
 
 def _parse_clock(text: str, where: str) -> _Clock:
     cleaned = text.strip().lower()
-    cleaned = re.sub(r"(\d)\.(\d{2})(?!\d)", r"\1:\2", cleaned)   # 8.30am
-    cleaned = cleaned.replace(".", "")                             # a.m.
+    cleaned = re.sub(r"(\d)\.(\d{2})(?!\d)", r"\1:\2", cleaned)
+    cleaned = cleaned.replace(".", "")
     cleaned = {"noon": "12pm", "midday": "12pm", "midnight": "12am"}.get(cleaned, cleaned)
-    if military := _MILITARY.match(cleaned):                       # 0800, 1700
+    if military := _MILITARY.match(cleaned):
         return _Clock(int(military[1]), int(military[2]), None, exact=True)
     match = _CLOCK.match(cleaned)
     if not match:
@@ -137,7 +131,6 @@ def _parse_clock(text: str, where: str) -> _Clock:
     top = 12 if meridiem else 23
     if not (1 if meridiem else 0) <= hour <= top or minute > 59:
         raise IntakeError(f"{where}: {text!r} is not a real time; {_HOURS_HELP}")
-    # Without am/pm, only 1 to 12 can be read two ways. '08:00', '0:30' and '17' cannot.
     exact = meridiem is None and (hour == 0 or hour > 12 or match[1].startswith("0"))
     return _Clock(hour, minute, meridiem, exact)
 
@@ -156,7 +149,7 @@ def _resolve_span(start: _Clock, end: _Clock) -> tuple[time, time]:
     first; 1 to 5 as afternoon first ("1-5" is not 1am); 12 is noon.
     """
     if start.bare:
-        if end.meridiem:                      # "9-5pm", "1-5pm": share the pm if that works
+        if end.meridiem:
             order = [end.meridiem, "am", "pm"]
         elif start.hour == 12:
             order = ["pm", "am"]
@@ -170,19 +163,19 @@ def _resolve_span(start: _Clock, end: _Clock) -> tuple[time, time]:
         for closes in closes_options:
             if opens < closes:
                 return opens, closes
-    return opens_options[0], closes_options[0]   # closes before it opens: caller reports it
+    return opens_options[0], closes_options[0]
 
 
 @dataclass(frozen=True)
 class ParsedHours:
     opens: time
     closes: time
-    inferred: bool   # True when an am/pm was filled in rather than written
+    inferred: bool
 
 
 def parse_hours_detail(value: Any, where: str = "hours") -> ParsedHours | None:
     """One day's hours, or None when closed, with a flag for guessed am/pm."""
-    if value is None or value is False:  # YAML reads a bare `off` or `no` as False
+    if value is None or value is False:
         return None
     if isinstance(value, (list, tuple)) and len(value) == 2:
         value = f"{value[0]}-{value[1]}"
@@ -225,7 +218,6 @@ def parse_hours(value: Any, where: str = "hours") -> tuple[time, time] | None:
 _DAY_ALIASES = {alias: day for day, name in DAY_NAMES.items()
                 for alias in (day, name.lower(), name.lower() + "s")}
 _DAY_ALIASES.update({"tues": "tue", "weds": "wed", "thur": "thu", "thurs": "thu",
-                     # single letters only where they are unambiguous: 'M-F', 'M-Th'
                      "m": "mon", "w": "wed", "f": "fri", "tu": "tue", "th": "thu",
                      "sa": "sat", "su": "sun"})
 _DAY_GROUPS = {"weekdays": DAYS[:5], "weekends": DAYS[5:], "daily": DAYS, "every day": DAYS,
@@ -287,7 +279,6 @@ def _parse_hours_section(raw: Any) -> tuple[Hours, tuple[str, ...]]:
         return {}, ()
     if not isinstance(raw, dict):
         raise IntakeError("hours: expected one line per day, like 'mon: 8am-5pm'")
-    # day -> (key that set it, parsed hours); single-day keys and group keys kept apart
     single: dict[str, tuple[Any, ParsedHours | None]] = {}
     group: dict[str, tuple[Any, ParsedHours | None]] = {}
     for key, value in raw.items():
@@ -308,17 +299,11 @@ def _parse_hours_section(raw: Any) -> tuple[Hours, tuple[str, ...]]:
     return hours, inferred
 
 
-# --------------------------------------------------------------------------
-# Everything else
-# --------------------------------------------------------------------------
-
 def _text(value: Any, where: str) -> str:
     if value is None:
         return ""
     if isinstance(value, (dict, list)):
         raise IntakeError(f"{where}: expected a line of text, got {type(value).__name__}")
-    # One line, always: these values are written into headings, table rows and YAML
-    # comments, where a stray newline would start a new heading, row or key.
     return " ".join("".join(ch if ch.isprintable() else " " for ch in str(value)).split())
 
 
@@ -511,7 +496,7 @@ def load_intake(path: str | Path) -> Intake:
     except OSError as exc:
         raise IntakeError(f"cannot read {path}: {exc.strerror or exc}") from None
     try:
-        raw = yaml.load(text, Loader=_StrictLoader)  # noqa: S506 - a SafeLoader subclass
+        raw = yaml.load(text, Loader=_StrictLoader)  # noqa: S506
     except yaml.YAMLError as exc:
         raise IntakeError(f"{path} is not valid YAML: {' '.join(str(exc).split())}") from None
     return parse_intake(raw)

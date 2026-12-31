@@ -62,9 +62,7 @@ def test_counts_from_the_real_call_log(stats):
 
 def test_rates_follow_their_definitions(stats):
     assert stats.handoff_rate == pytest.approx(2 / 8)
-    # contained: no hand-off and no message -> 8 - 2 hand-offs - 1 message
     assert stats.containment_rate == pytest.approx(5 / 8)
-    # one call tried to book (availability or booking tool) and it booked
     assert stats.booking_attempts == 1
     assert stats.booking_conversion == pytest.approx(1.0)
 
@@ -75,7 +73,6 @@ def test_hand_off_reasons_are_counted(stats):
 
 
 def test_after_hours_uses_the_intake_hours_for_that_weekday(stats):
-    # Mon 19:30, Tue 07:10 and Wed 22:45 are outside 8am-5pm
     assert stats.after_hours == 3
     assert stats.by_hour[19] == 1 and stats.by_hour[9] == 1
 
@@ -140,7 +137,7 @@ def test_shadow_phase_needs_a_full_batch(intake, stats):
 def test_after_hours_phase_fails_when_calls_arrive_in_opening_hours(intake, stats):
     checks = {c.name: c for c in phase_checks(intake, stats, 2)}
     opening = next(c for name, c in checks.items() if "opening hours" in name)
-    assert opening.status == "not met"   # five fixture calls came in during opening hours
+    assert opening.status == "not met"
 
 
 def test_full_hours_phase_reports_the_rollback_rule(intake):

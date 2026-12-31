@@ -11,7 +11,7 @@ from agent_kit.intake import IntakeError, expand_days, parse_hours
     ("08:00-17:00", (time(8), time(17))),
     ("8:00-17:00", (time(8), time(17))),
     ("9 AM to 5:30 PM", (time(9), time(17, 30))),
-    ("9am–6pm", (time(9), time(18))),          # en dash, as pasted from a website
+    ("9am–6pm", (time(9), time(18))),
     ("8 a.m. - 4 p.m.", (time(8), time(16))),
     ("10am until 2pm", (time(10), time(14))),
     ("noon-8pm", (time(12), time(20))),
@@ -23,11 +23,11 @@ def test_reads_the_ways_owners_write_hours(text, expected):
 
 
 @pytest.mark.parametrize("text, expected", [
-    ("8-5", (time(8), time(17))),        # nobody means 5am
+    ("8-5", (time(8), time(17))),
     ("10-2", (time(10), time(14))),
     ("9-12", (time(9), time(12))),
-    ("9-5pm", (time(9), time(17))),      # 9pm would be after closing, so 9am
-    ("1-5pm", (time(13), time(17))),     # start shares the pm
+    ("9-5pm", (time(9), time(17))),
+    ("1-5pm", (time(13), time(17))),
     ("8am-5", (time(8), time(17))),
     ("8-11am", (time(8), time(11))),
 ])
@@ -37,7 +37,6 @@ def test_fills_in_a_missing_am_or_pm(text, expected):
 
 @pytest.mark.parametrize("value", ["closed", "Closed", " CLOSED ", "off", "", None, False])
 def test_closed_days(value):
-    # False is what YAML produces for a bare `off` or `no`.
     assert parse_hours(value) is None
 
 

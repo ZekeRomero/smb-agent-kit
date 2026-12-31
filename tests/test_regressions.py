@@ -35,21 +35,19 @@ def matches(scenario, reply):
     return re.search(expect_of(scenario)["reply_matches"], reply, re.I | re.S) is not None
 
 
-# -- 1. bare numbers ---------------------------------------------------------------
-
 @pytest.mark.parametrize("text, expected", [
-    ("1-5", (time(13), time(17))),          # was 01:00-05:00
+    ("1-5", (time(13), time(17))),
     ("1-5:30", (time(13), time(17, 30))),
     ("2-10", (time(14), time(22))),
     ("12-8", (time(12), time(20))),
     ("1:00-5:00", (time(13), time(17))),
     ("5-9", (time(17), time(21))),
-    ("5-1", (time(5), time(13))),           # a bakery: the afternoon reading cannot work
+    ("5-1", (time(5), time(13))),
     ("7-3", (time(7), time(15))),
     ("8-5", (time(8), time(17))),
     ("9-12", (time(9), time(12))),
-    ("13-17", (time(13), time(17))),        # 24-hour times are taken as written
-    ("01:00-05:00", (time(1), time(5))),    # a leading zero means the owner meant it
+    ("13-17", (time(13), time(17))),
+    ("01:00-05:00", (time(1), time(5))),
 ])
 def test_bug01_bare_numbers_get_the_business_hours_reading(text, expected):
     assert parse_hours(text) == expected
@@ -61,7 +59,7 @@ def test_bug01_inferred_hours_are_echoed_back_as_an_info_finding(make):
     [finding] = [f for f in findings(intake, "hours") if f.severity == INFO]
     assert "Mon 1:00 pm–5:00 pm" in finding.message
     assert "Tue–Thu 8:00 am–5:00 pm" in finding.message
-    assert "Fri" not in finding.message                 # written with am/pm: not a guess
+    assert "Fri" not in finding.message
     assert "is that right" in finding.ask.lower()
     assert severities(make(hours={"mon-fri": "8am-5pm"}), "hours") == []
     assert severities(make(hours={"mon-fri": "08:00-17:00"}), "hours") == []
@@ -79,8 +77,6 @@ def test_bug01_the_reviewers_case_is_no_longer_a_clean_100(make):
     result = review(make(hours={"mon": "1-5"}))
     assert result.score < 100 and any(f.field == "hours" for f in result.findings)
 
-
-# -- 2. duplicate day keys ---------------------------------------------------------
 
 @pytest.mark.parametrize("hours", [
     {"mon": "8-12", "mon ": "1-5"},
@@ -113,8 +109,6 @@ def test_bug02_a_key_repeated_in_the_yaml_file_is_an_error(tmp_path):
         load_intake(path)
 
 
-# -- 3. conflicting data -----------------------------------------------------------
-
 def test_bug03_same_service_with_two_prices_is_a_blocker(make):
     intake = make(services=[{"name": "Oil change", "price": 69},
                             {"name": "oil change ", "price": 89}])
@@ -143,7 +137,7 @@ def test_bug03_answer_that_says_open_on_a_closed_day_is_a_warning(make):
 
 
 def test_bug03_hand_off_number_equal_to_the_business_number_is_a_warning(make, raw):
-    raw["hand_off"]["phone"] = "303.555.0142"            # same digits, different punctuation
+    raw["hand_off"]["phone"] = "303.555.0142"
     [finding] = findings(make(), "hand_off.phone")
     assert finding.severity == WARNING and "same number" in finding.message
 
@@ -162,8 +156,6 @@ def test_bug03_conflicting_data_is_not_ready(make):
     assert not result.ready and result.score < 100
 
 
-# -- 4. appointments.offered: false -------------------------------------------------
-
 def test_bug04_no_booking_is_a_config_switch(make):
     config = build_config(make(appointments={"offered": False}))
     assert config["booking_enabled"] is False
@@ -178,8 +170,6 @@ def test_bug04_no_booking_gets_a_scenario(make):
     assert "message" in expect["reply_contains_any"]
     assert "booking-not-offered" not in by_id(make(appointments={"offered": True}))
 
-
-# -- 5. --force ------------------------------------------------------------------------
 
 def test_bug05_force_never_writes_a_config_the_receptionist_rejects(tmp_path, capsys):
     path = tmp_path / "intake.yaml"
@@ -197,7 +187,7 @@ def test_bug05_force_leaves_out_a_timezone_the_receptionist_would_reject(tmp_pat
                  "--force"]) == 0
     config = yaml.safe_load((out / CONFIG_FILE).read_text())
     assert "timezone" not in config and config["phone"]
-    assert "Mountain time" in (out / CONFIG_FILE).read_text()     # said in a comment
+    assert "Mountain time" in (out / CONFIG_FILE).read_text()
     assert "UTC" in (out / PLAN_FILE).read_text()
 
 
@@ -207,8 +197,6 @@ def test_bug05_timezone_is_checked_against_the_timezone_database(make, raw):
     assert severities(intake, "business.timezone") == [WARNING]
     assert "timezone" not in build_config(intake)
 
-
-# -- 6. exit codes -----------------------------------------------------------------------
 
 def test_bug06_unreadable_intakes_exit_2(tmp_path, capsys):
     binary = tmp_path / "latin1.yaml"
@@ -231,16 +219,12 @@ def test_bug06_output_path_that_is_a_file_exits_2(tmp_path, capsys):
     assert main(["build", str(EXAMPLES / "intake.yaml"), "-o", str(nested)]) == 2
 
 
-# -- 7. calls_per_day: 0 -------------------------------------------------------------------
-
 def test_bug07_zero_calls_a_day_is_not_reported_as_missing(make):
     plan = build(make(calls_per_day=0)).plan
     assert "no call volume was given" not in plan
     assert "0 calls a day" in plan and "at least 25 calls" in plan
     assert severities(make(calls_per_day=0), "calls_per_day") == [INFO]
 
-
-# -- 8. hand-off trigger matching -----------------------------------------------------------
 
 @pytest.mark.parametrize("rule", [
     "Bill from the parts supplier calls",
@@ -274,8 +258,6 @@ def test_bug08_rules_that_only_share_a_word_are_skipped_not_guessed(make, raw, r
 def test_bug08_rules_with_a_clear_intent_still_match(rule, key):
     assert _trigger_for(rule).key == key
 
-
-# -- 9. key terms -------------------------------------------------------------------------
 
 @pytest.mark.parametrize("question, answer, expected", [
     ("Are you open on holidays?", "Closed on July 4 and December 25.",
@@ -311,8 +293,6 @@ def test_bug09_a_price_without_an_amount_is_not_checked_by_one_loose_word(make):
     assert "Free" in expect["judge"] and "Brake inspection" in expect["judge"]
 
 
-# -- 10. newlines ---------------------------------------------------------------------------
-
 def test_bug10_newlines_cannot_inject_headings_rows_or_yaml(make, raw):
     raw["business"]["name"] = "Acme Auto\n## Injected heading\nphone: 999"
     raw["goals"] = [{"metric": "Missed\ncalls\n| evil | row |", "today": "a\nb", "target": "c"}]
@@ -331,8 +311,6 @@ def test_bug10_newlines_cannot_inject_headings_rows_or_yaml(make, raw):
     assert loaded["phone"] == "(303) 555-0142"
 
 
-# -- 11. more scenarios -----------------------------------------------------------------------
-
 def test_bug11_each_open_days_hours_have_a_scenario(complete):
     scenarios = by_id(complete)
     for day in ("monday", "tuesday", "wednesday", "thursday", "friday"):
@@ -348,7 +326,6 @@ def test_bug11_each_open_days_hours_have_a_scenario(complete):
     assert matches(friday, "On Fridays we're open from 8 AM to 4 PM.")
     assert matches(friday, "We're open 8am-4pm on Friday.")
     assert not matches(friday, "On Fridays we're open from 8 AM to 5 PM.")
-    # a wrong Monday is not rescued by a right Tuesday on the next line
     monday = scenarios["hours-monday"]
     assert not matches(monday, "- Monday: 08:00–15:00\n- Tuesday: 08:00–17:00")
 
@@ -380,8 +357,6 @@ def test_bug11_one_judge_scenario_per_never_do_line(make):
     assert limits[0] in expect_of(first)["judge"]
     assert any("never-do" in note and "judge" in note for note in built.notes)
 
-
-# -- 12. more owner phrasings -------------------------------------------------------------------
 
 @pytest.mark.parametrize("text, expected", [
     ("9am-midnight", (time(9), time(23, 59))),

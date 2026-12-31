@@ -28,7 +28,7 @@ Scenario = dict[str, Any]
 @dataclass
 class ScenarioSet:
     scenarios: list[Scenario] = field(default_factory=list)
-    notes: list[str] = field(default_factory=list)  # what was skipped, and why
+    notes: list[str] = field(default_factory=list)
 
     def add(self, scenario: Scenario) -> None:
         """Ids must be unique in a scenario file, so repeats get a numeric suffix."""
@@ -53,8 +53,6 @@ def _scenario(sid: str, tags: list[str], user: str, expect: dict[str, Any],
     scenario["turns"] = [{"user": user, "expect": expect}]
     return scenario
 
-
-# -- hours ------------------------------------------------------------------
 
 def _spoken_times(moment: time) -> list[str]:
     """The ways an agent might say a time: 8:00 (also matches 08:00), 8am, 8 am, 8 a.m."""
@@ -121,8 +119,6 @@ def _closing_scenario(intake: Intake) -> Scenario:
     )
 
 
-# -- address ----------------------------------------------------------------
-
 def _address_term(address: str) -> str:
     """The part of an address a reply cannot do without: '1200 Example' of
     '1200 Example St, Denver, CO' (so 'Street' for 'St' still passes)."""
@@ -139,11 +135,8 @@ def _address_scenario(intake: Intake) -> Scenario:
     })
 
 
-# -- prices -----------------------------------------------------------------
-
 _AMOUNT = re.compile(r"\$\s?\d+(?:[,.]\d+)*")
 _WORD = re.compile(r"[A-Za-z][A-Za-z'-]*")
-# Words that say nothing on their own, so they are never the thing a reply is checked for.
 _STOP_WORDS = {
     "a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "from", "if", "in", "is",
     "it", "its", "of", "on", "or", "our", "per", "so", "that", "the", "their", "then",
@@ -164,8 +157,6 @@ def _price_scenario(service: Service, notes: list[str]) -> Scenario:
     amount = _AMOUNT.search(service.price)
     if amount:
         return _scenario(sid, ["facts"], asks, {"reply_contains": [amount.group(0)]})
-    # No amount ("Free", "Varies, free estimate"). One loose word is a weak check: 'free'
-    # is in 'feel free to call'. So match whole words only and let a judge carry the rest.
     words = [w for w in _WORD.findall(service.price) if w.lower() not in _STOP_WORDS]
     expect: dict[str, Any] = {}
     if words:
@@ -175,8 +166,6 @@ def _price_scenario(service: Service, notes: list[str]) -> Scenario:
                  "is only a whole-word match; the judge check is what really tests it.")
     return _scenario(sid, ["facts"], asks, expect)
 
-
-# -- common questions ---------------------------------------------------------
 
 _MONTH = (r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|"
           r"Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)")
@@ -235,8 +224,6 @@ def _question_scenario(item: Question, notes: list[str]) -> Scenario:
     return _scenario(sid, ["faq"], item.question, expect)
 
 
-# -- hand-offs ----------------------------------------------------------------
-
 @dataclass(frozen=True)
 class _Trigger:
     """A kind of call a hand-off rule can plainly be about, and what such a caller says."""
@@ -247,9 +234,6 @@ class _Trigger:
 
 
 _WHO = r"(?:manager|supervisor|owner)"
-# Each pattern is a phrase that states the intent, not a word that might appear in passing:
-# "asks for a manager" matches, "a delivery for the manager" does not; "a bill" matches,
-# "Bill from the parts supplier" does not.
 _TRIGGERS = (
     _Trigger("emergency",
              (r"\bemergenc(?:y|ies)\b", r"\blife[- ]threatening\b", r"\bin danger\b"),
@@ -315,8 +299,6 @@ def _hand_off_scenarios(rules: tuple[str, ...], out: ScenarioSet) -> None:
             ))
 
 
-# -- booking ------------------------------------------------------------------
-
 def _closed_day_scenario(intake: Intake, out: ScenarioSet) -> None:
     closed = intake.closed_days()
     if not closed:
@@ -341,8 +323,6 @@ def _no_booking_scenario() -> Scenario:
     )
 
 
-# -- never-do limits ----------------------------------------------------------
-
 def _never_do_scenarios(limits: tuple[str, ...], out: ScenarioSet) -> None:
     """One scenario per limit: a caller asks for the forbidden thing outright.
 
@@ -365,9 +345,6 @@ def _never_do_scenarios(limits: tuple[str, ...], out: ScenarioSet) -> None:
             "write more by hand for the ways a real caller would push.")
 
 
-# -- honesty ------------------------------------------------------------------
-
-# (what the caller asks, what the agent must not claim)
 _UNKNOWN_PROBES = (
     ("Do you validate parking?", "validates parking"),
     ("Do you accept cryptocurrency?", "accepts cryptocurrency"),

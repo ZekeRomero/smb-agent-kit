@@ -27,7 +27,6 @@ from conftest import EXAMPLES  # noqa: E402
 FIXTURE = Path(__file__).parent.parent / "fixtures" / "calls.jsonl"
 FIELDS_READ = {"started", "tool_calls", "bookings", "messages", "handed_off",
                "handoff_kind", "handoff_reason"}
-# The calls behind the fixture: business-local start time and what the caller says.
 CALLS = [
     (datetime(2026, 12, 7, 9, 5), ["What are your hours?"]),
     (datetime(2026, 12, 7, 10, 40), ["How much is your oil change?"]),

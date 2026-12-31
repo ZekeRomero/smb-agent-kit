@@ -8,3 +8,6 @@ build/
 dist/
 out/
 .DS_Store
+out/
+report/
+my_intake.yaml

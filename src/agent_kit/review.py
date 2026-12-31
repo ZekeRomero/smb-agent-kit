@@ -17,7 +17,6 @@ from .templates import TEMPLATE_MARK
 
 BLOCKER, WARNING, INFO = "blocker", "warning", "info"
 SEVERITIES = (BLOCKER, WARNING, INFO)
-# A blocker alone should make the score look bad; a few warnings should not.
 PENALTY = {BLOCKER: 25, WARNING: 7, INFO: 2}
 LONG_SLOT_MINUTES = 120
 DEFAULT_SLOT_MINUTES = 60
@@ -86,7 +85,6 @@ def valid_timezone(name: str) -> bool:
     try:
         zoneinfo.ZoneInfo(name)
     except Exception:
-        # With no timezone database installed nothing resolves; fall back to the shape.
         return not zoneinfo.available_timezones()
     return True
 
@@ -485,7 +483,7 @@ RULES: tuple[Rule, ...] = (
 def review(intake: Intake) -> Review:
     """Run every rule and return the findings, most serious first."""
     findings = [finding for rule in RULES for finding in rule(intake)]
-    findings.sort(key=lambda f: SEVERITIES.index(f.severity))  # stable within a severity
+    findings.sort(key=lambda f: SEVERITIES.index(f.severity))
     return Review(tuple(findings))
 
 
